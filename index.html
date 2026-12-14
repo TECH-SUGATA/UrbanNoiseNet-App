@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>window.URBANNOISENET_API="https://urbannoisenet-backend.onrender.com";/* change this to your backend URL */
-window.MAP_KEY="pmKV2L4cKbAXkNS2imff";/* paste your MapTiler key between the quotes. If empty, a free keyless map is used. */</script>
+window.MAP_KEY="";/* paste your MapTiler key between the quotes. If empty, a free keyless map is used. */</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#060d12;--card:#0d1a23;--card2:#132736;--line:rgba(140,205,220,.13);--tx:#eaf6f8;--mut:#7f9aa6;--ac:#3de6d0;--ac2:rgba(61,230,208,.12);--on:#04201c;--warn:#ffb454;--bad:#ff6b6b;color-scheme:dark}
@@ -78,7 +78,17 @@ a{color:var(--ac)}.center{text-align:center}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--card),transparent 20%)!important;color:var(--mut)!important;font-size:10px}
 .leaflet-control-attribution a{color:var(--ac)!important}
 .leaflet-bar a{background:var(--card);color:var(--tx);border-color:var(--line)}
-.lm.mk{position:relative}
+.lm.mk{position:relative;white-space:nowrap;font-size:12px;padding:3px 8px;width:max-content}
+.srch{display:flex;gap:8px;align-items:center}.srch input{margin:0;flex:1;min-width:0}
+.loc{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ac);display:grid;place-items:center;cursor:pointer;flex:none}
+.rs{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:6px;cursor:pointer}
+.lg{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mut)}.lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.lvbar{position:relative;height:8px;border-radius:6px;background:linear-gradient(90deg,#3de6d0 0 25%,#d9c24a 25% 50%,#ffb454 50% 75%,#ff6b6b 75%)}
+.lvbar i{position:absolute;top:-4px;width:3px;height:16px;background:var(--tx);border-radius:2px;transform:translateX(-50%)}
+.pinr{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#3d8bff;border:3px solid #fff;box-shadow:0 0 0 0 rgba(61,139,255,.6);animation:pp 2s infinite}
+@keyframes pp{70%{box-shadow:0 0 0 18px rgba(61,139,255,0)}100%{box-shadow:0 0 0 0 rgba(61,139,255,0)}}
+@media (prefers-reduced-motion:reduce){.pinr{animation:none}}
+.leaflet-tooltip{background:var(--card);color:var(--tx);border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -87,7 +97,7 @@ a{color:var(--ac)}.center{text-align:center}
 const API=(window.URBANNOISENET_API||"http://localhost:8000").replace(/\/$/,"");
 const CLASSES0=["children_playing","dog_bark","drilling","gun_shot"];
 const nice=s=>s.replace(/_/g," ");
-const S={expo:60,user:null,tab:"home",more:null,mode:"login",role:"citizen",busy:false,res:null,step:0,
+const S={user:null,tab:"home",more:null,mode:"login",role:"citizen",busy:false,res:null,step:0,
  events:[{c:"jackhammer",db:88,z:"Salt Lake Sector V",t:"2 min ago"},{c:"car_horn",db:92,z:"Park Street",t:"9 min ago"},{c:"siren",db:95,z:"AJC Bose Road",t:"21 min ago"}],
  tickets:[{id:"#UNC-4821",type:"Loud construction",st:"In review"}]};
 const zones=[["Salt Lake Sector V",65,"22:00–06:00"],["Park Street",70,"23:00–05:00"],["Hospital Zone, AJC Bose Rd",50,"All day"],["New Town Action Area",65,"22:00–06:00"]];
@@ -138,7 +148,7 @@ setTok(j.token);S.user=j.user;S.tab="home";S.more=null;shell()}catch(err){b.disa
 const ic=p=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC={home:ic('<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),map:ic('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),chat:ic('<path d="M4 4h16v12H9l-5 4z"/>'),bars:ic('<path d="M5 20V11M12 20V4M19 20v-6"/>'),more:ic('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),wave:ic('<path d="M3 12h2M7.5 8v8M12 4v16M16.5 8v8M21 11v2"/>')};
 function shell(){const o=S.user.role=="officer";
-const tabs=[["home",IC.home,"Home"],["map",IC.map,"Map"],["complaints",IC.chat,"Complaints"],["analytics",IC.bars,"Analytics"],["more",IC.more,"More"]];
+const tabs=[["home",IC.home,"Home"],["map",IC.map,"Map"],["complaints",IC.chat,"Complaints"],...(o?[["analytics",IC.bars,"Analytics"]]:[]),["more",IC.more,"More"]];
 app.innerHTML=`<header class="top"><span class="logo">${IC.wave}</span><b>UrbanNoiseNet</b><span class="pill w" id="srv"></span></header><div class="scr" id="v"></div><nav>${tabs.map(t=>`<button class="${S.tab==t[0]?"on":""}" data-t="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join("")}</nav><div id="toast"></div>`;
 document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;S.more=null;shell()});
 const v=$("#v");({home:home,map:mapv,complaints:complaints,analytics:analytics,more:more})[S.tab](v);refreshSrv()}
@@ -154,42 +164,83 @@ ${r?`<div class="card" style="margin-top:14px"><div class="row"><span class="m">
 ${(r.top3||[]).slice(1).map(t=>`<div class="row m"><span>Also possible: ${nice(t.label)}</span><span>${t.confidence}%</span></div>`).join("")}
 ${r.severity=="critical"?`<p style="color:var(--bad);margin-top:8px">Above 90 dB. A challan would be raised in a monitored zone.</p>`:r.severity=="warning"?`<p style="color:var(--warn);margin-top:8px">Above 75 dB. A warning would be issued in a monitored zone.</p>`:""}
 ${S.err?`<p style="color:var(--warn);margin-top:8px">${esc(S.err)}</p>`:""}<p class="m" style="margin-top:8px">Levels are estimates from your phone's microphone, not calibrated measurements.</p></div>`:""}
-${r?nsiCard(r):""}<div class="card"><div class="row"><b>Recent events nearby</b><span class="pill w">Sample data</span></div>${S.events.map(evRow).join("")}</div>`;
-$("#st").onclick=listen;const xs=$("#xp");if(xs)xs.onchange=e=>{S.expo=+e.target.value;home(v)}}
+<div class="card"><div class="row"><b>Recent events nearby</b><span class="pill w">Sample data</span></div>${S.events.map(evRow).join("")}</div>`;
+$("#st").onclick=listen}
 
-async function listen(){S.busy=true;S.phase="rec";S.err="";rh();let res;
+async function listen(){S.busy=true;S.phase="rec";S.err="";rh();let res,lastPos=null;
 const gp=new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r(null),{timeout:4000,maximumAge:60000}):r(null));
 try{let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){throw new Error("Microphone is blocked. Allow microphone access in your browser settings and try again. Showing a demo result instead.")}
 const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const done=new Promise(r=>mr.onstop=r);mr.start();setTimeout(()=>mr.stop(),4000);await done;st.getTracks().forEach(t=>t.stop());
 S.phase="send";rh();
-const wav=await toWav(new Blob(ch,{type:mr.mimeType||"audio/webm"})),pos=await gp,fd=new FormData();fd.append("file",wav,"clip.wav");if(pos){fd.append("lat",pos.lat);fd.append("lng",pos.lng)}
+const wav=await toWav(new Blob(ch,{type:mr.mimeType||"audio/webm"})),pos=lastPos=await gp,fd=new FormData();fd.append("file",wav,"clip.wav");if(pos){fd.append("lat",pos.lat);fd.append("lng",pos.lng)}
 const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);let r;
 try{r=await fetch(API+"/classify",{method:"POST",body:fd,signal:ac.signal})}catch(e){S.api="offline";throw new Error("Could not reach the server. Showing a demo result instead.")}finally{clearTimeout(to)}
 if(!r.ok){let m="";try{m=(await r.json()).detail}catch(e){}throw new Error((m||"The server returned an error")+". Showing a demo result instead.")}
 res=await r.json();S.api="online";if(res.top3&&!S.classes)S.classes=res.top3.map(t=>t.label)}
 catch(e){S.err=e.message||"Something went wrong. Showing a demo result instead.";
 const cl=S.classes||CLASSES0,lv=+(60+Math.random()*35).toFixed(1);res={classification:cl[Math.floor(Math.random()*cl.length)],confidence:+(60+Math.random()*35).toFixed(1),level_db_est:lv,peak_db_est:lv,severity:lv>=90?"critical":lv>=75?"warning":"normal",demo:true}}
-S.res=res;S.busy=false;S.phase="";if(!res.demo)S.events.unshift({c:res.classification,db:Math.round(res.level_db_est),z:"Your location",t:"just now"});
+S.res=res;S.busy=false;S.phase="";if(!res.demo&&lastPos)S.readings.push({lat:lastPos.lat,lng:lastPos.lng,db:Math.round(res.level_db_est),c:res.classification,t:Date.now()});if(!res.demo)S.events.unshift({c:res.classification,db:Math.round(res.level_db_est),z:"Your location",t:"just now"});
 refreshSrv();rh()}
 
 const sens=[{n:"Esplanade Sensor",p:"Esplanade",db:89.4,pk:96.2,f:"1.2 kHz",x:30,y:30,lat:22.5646,lng:88.3513},{n:"Park Street Sensor",p:"Park Street",db:78.5,pk:84.1,f:"0.9 kHz",x:46,y:48,lat:22.5545,lng:88.3525},{n:"AJC Bose Road Sensor",p:"Hospital Zone",db:102.1,pk:108.4,f:"1.6 kHz",x:70,y:58,lat:22.5440,lng:88.3580},{n:"Salt Lake Sensor",p:"Sector V",db:68.2,pk:73,f:"0.6 kHz",x:22,y:68,lat:22.5730,lng:88.4320}];
 let mapSel=0,heat=true,drawing=false,boxes=[[4,4,12,14],[19,4,12,14]];
-let LM=null,LV=null,gfz=[{c:[22.5730,88.4320],r:700},{c:[22.5545,88.3525],r:500},{c:[22.5440,88.3580],r:450}];
+let LM=null,LV=null,pin=null,gfz=[{c:[22.5730,88.4320],r:700},{c:[22.5545,88.3525],r:500},{c:[22.5440,88.3580],r:450}];
+Object.assign(S,{readings:[]});
+IC.target=ic('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>');
+const LEV=[["Quiet","var(--ac)"],["Moderate","#d9c24a"],["Loud","var(--warn)"],["Very loud","var(--bad)"]],LEVC=["#3de6d0","#d9c24a","#ffb454","#ff6b6b"];
+const lvl=d=>d<55?0:d<70?1:d<85?2:3;
+const dist=(a,b,c,d)=>{const R=6371,t=x=>x*Math.PI/180,h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+function noiseAt(lat,lng){const m=S.readings.map(r=>({...r,km:dist(lat,lng,r.lat,r.lng)})).filter(r=>r.km<=.3).sort((a,b)=>a.km-b.km)[0];
+if(m)return{kind:"measured",db:m.db,km:m.km};
+const n=sens.map(x=>({x,km:dist(lat,lng,x.lat,x.lng)})).sort((a,b)=>a.km-b.km)[0];
+return n.km<=2?{kind:"sensor",db:n.x.db,km:n.km,name:n.x.n}:{kind:"none",km:n.km,name:n.x.n}}
+async function geo(q){const k=window.MAP_KEY;
+if(k){try{const r=await fetch("https://api.maptiler.com/geocoding/"+encodeURIComponent(q)+".json?key="+k+"&limit=5&country=in&proximity=88.36,22.57");if(r.ok){const j=await r.json();return(j.features||[]).map(f=>({n:f.place_name||f.text,lat:f.center[1],lng:f.center[0]}))}}catch(e){}}
+const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=in&q="+encodeURIComponent(q));if(!r.ok)throw new Error("search");
+return(await r.json()).map(x=>({n:x.display_name,lat:+x.lat,lng:+x.lon}))}
 const lmTiles=()=>window.MAP_KEY?L.tileLayer("https://api.maptiler.com/maps/dataviz-dark/{z}/{x}/{y}.png?key="+window.MAP_KEY,{maxZoom:19,attribution:"&copy; MapTiler &copy; OpenStreetMap contributors"}):L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors &copy; CARTO"});
 const lmIcon=(x,i)=>L.divIcon({className:"",iconSize:[0,0],html:`<div class="mk lm ${x.db>95?"b":x.db>75?"w":""} ${i==mapSel?"sel":""}">${x.db} dB</div>`});
 function mapv(v){if(!window.L)return mapGrid(v);const o=S.user.role=="officer";
 if(LM){try{LV={c:LM.getCenter(),z:LM.getZoom()};LM.remove()}catch(e){}LM=null}
-v.innerHTML=`<h2>Acoustic map</h2><div class="card" style="padding:10px"><div class="row" style="margin-bottom:8px;gap:6px"><button class="btn g sm" id="hb">${heat?"Heat on":"Heat off"}</button><button class="btn g sm" id="loc">My location</button><button class="btn g sm" id="dg">${drawing?"Tap the map":"Draw geofence"}</button></div><div id="lmap" style="height:380px;border-radius:14px;overflow:hidden;border:1px solid var(--line)"></div><div id="mi" style="margin-top:12px"></div></div>`;
+v.innerHTML=`<h2>Acoustic map</h2><div class="card" style="padding:12px">
+<div class="srch"><input id="q" type="search" placeholder="Search a place, area or address" autocomplete="off" aria-label="Search a place"><button class="loc" id="loc" aria-label="Use my current location" title="Use my current location">${IC.target}</button><button class="btn sm" id="qb">Search</button></div>
+<div id="res"></div>
+<div class="row" style="margin:10px 0 8px;gap:6px;justify-content:flex-start"><button class="btn g sm" id="hb">${heat?"Heat on":"Heat off"}</button><button class="btn g sm" id="dg">${drawing?"Tap the map":"Draw geofence"}</button></div>
+<div id="lmap" style="height:380px;border-radius:14px;overflow:hidden;border:1px solid var(--line)"></div>
+<div class="lg">${LEV.map((l,i)=>`<span><i style="background:${LEVC[i]}"></i>${l[0]}</span>`).join("")}<span><i style="background:#3d8bff"></i>Your pin</span></div>
+<div id="np"></div><div id="mi" style="margin-top:12px"></div></div>`;
 LM=L.map("lmap").setView(LV?LV.c:[22.5645,88.39],LV?LV.z:12);lmTiles().addTo(LM);
-const hl=L.layerGroup().addTo(LM),dh=()=>{hl.clearLayers();if(heat)sens.forEach(x=>L.circle([x.lat,x.lng],{radius:700,stroke:false,fillColor:x.db>95?"#ff6b6b":x.db>75?"#ffb454":"#3de6d0",fillOpacity:.22,interactive:false}).addTo(hl))};dh();
+if(!LV)LM.fitBounds(sens.map(x=>[x.lat,x.lng]),{padding:[30,30]});
+const hl=L.layerGroup().addTo(LM),rl=L.layerGroup().addTo(LM),pl=L.layerGroup().addTo(LM);
+const dh=()=>{hl.clearLayers();if(heat)sens.forEach(x=>L.circle([x.lat,x.lng],{radius:700,stroke:false,fillColor:x.db>95?"#ff6b6b":x.db>75?"#ffb454":"#3de6d0",fillOpacity:.22,interactive:false}).addTo(hl))};dh();
 const zs=z=>L.circle(z.c,{radius:z.r,color:"#3de6d0",weight:1.5,dashArray:"5 4",fillOpacity:.08,interactive:false}).addTo(LM);gfz.forEach(zs);
+S.readings.forEach(r=>L.circleMarker([r.lat,r.lng],{radius:9,color:"#fff",weight:2,fillColor:LEVC[lvl(r.db)],fillOpacity:.95}).bindTooltip(nice(r.c)+" - "+r.db+" dB").addTo(rl));
+const drawPin=()=>{pl.clearLayers();if(!pin)return;if(pin.acc)L.circle([pin.lat,pin.lng],{radius:pin.acc,stroke:false,fillColor:"#3d8bff",fillOpacity:.12,interactive:false}).addTo(pl);L.marker([pin.lat,pin.lng],{icon:L.divIcon({className:"",iconSize:[0,0],html:'<div class="pinr"></div>'}),interactive:false,keyboard:false}).addTo(pl)};
+const np=()=>{const e=$("#np");if(!pin){e.innerHTML="";return}
+const q=noiseAt(pin.lat,pin.lng),l=q.kind=="none"?-1:lvl(q.db);
+e.innerHTML=`<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="row"><div style="min-width:0"><b>Noise check</b><div class="m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pin.n)}</div></div><span class="pill ${l<0?"w":l>=3?"b":l>=1?"w":""}">${l<0?"No data":l==0?"Quiet here":"Noise present"}</span></div>
+${l<0?`<p class="m" style="margin:10px 0">No sensors or readings within 2 km. The nearest sensor is ${esc(q.name)}, ${q.km.toFixed(1)} km away.</p>`:`<div class="row" style="margin:12px 0 8px;align-items:flex-end"><div class="big" style="color:${LEV[l][1]};text-transform:none">${q.db} <span class="m">dB</span></div><div class="m" style="text-align:right">${LEV[l][0]}<br>${q.kind=="measured"?"measured near here":esc(q.name)+", "+q.km.toFixed(1)+" km away"}</div></div><div class="lvbar"><i style="left:${Math.max(0,Math.min(100,(q.db-40)/60*100))}%"></i></div>${q.kind=="sensor"?`<p class="m" style="margin-top:6px">Sensor readings are sample data.</p>`:""}`}
+<div style="margin-top:12px">${pin.me?`<button class="btn" id="mh">Measure noise here</button>`:`<button class="btn" id="rh2">Report a noise problem here</button>`}</div>
+<div class="row" style="gap:6px;margin-top:8px;justify-content:flex-start;flex-wrap:wrap">${pin.me?`<button class="btn g sm" id="rh2">Report a problem</button>`:""}${o?`<button class="btn g sm" id="dz">Dispatch unit</button><button class="btn g sm" id="gz">Add geofence</button>`:""}<button class="btn g sm" id="cp">Clear pin</button></div></div>`;
+if(pin.me)$("#mh").onclick=()=>{S.tab="home";shell();listen()};
+$("#rh2").onclick=()=>{S.cLoc=pin.n.split(",").slice(0,2).join(",")+" ("+pin.lat.toFixed(4)+", "+pin.lng.toFixed(4)+")";S.tab="complaints";shell()};
+$("#cp").onclick=()=>{pin=null;drawPin();np()};
+if(o){$("#dz").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;S.tgt=pin.lat.toFixed(4)+", "+pin.lng.toFixed(4);shell()};$("#gz").onclick=()=>{const z={c:[pin.lat,pin.lng],r:500};gfz.push(z);zs(z);toast("Geofence added here")}}};
+const goTo=(lat,lng,n,me,acc,fly=true)=>{pin={lat,lng,n,me,acc};drawPin();np();if(fly){const z=LM.getSize();if(z.x&&z.y)LM.flyTo([lat,lng],16,{duration:1.2});else LM.setView([lat,lng],16)}};
+drawPin();np();
 const info=()=>{const s=sens[mapSel];$("#mi").innerHTML=`<b>${s.n}</b><div class="m">${s.p}</div><div class="row m" style="margin:8px 0"><span>Current ${s.db} dBA</span><span>Peak ${s.pk} dBA</span><span>${s.f}</span></div>${o?`<button class="btn" id="du">Dispatch unit</button>`:""}<p class="m" style="margin-top:8px">Sensor readings are sample data. Map data from OpenStreetMap contributors.</p>`;
 if(o)$("#du").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;S.tgt=s.lat.toFixed(4)+", "+s.lng.toFixed(4);shell()}};
 const mk=sens.map((x,i)=>L.marker([x.lat,x.lng],{icon:lmIcon(x,i)}).addTo(LM).on("click",()=>{mapSel=i;sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info()}));info();
 $("#hb").onclick=()=>{heat=!heat;$("#hb").textContent=heat?"Heat on":"Heat off";dh()};
 $("#dg").onclick=()=>{drawing=!drawing;$("#dg").textContent=drawing?"Tap the map":"Draw geofence";if(drawing)toast("Tap the map to place a zone")};
-$("#loc").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{const c=[p.coords.latitude,p.coords.longitude];L.circleMarker(c,{radius:8,color:"#fff",weight:2,fillColor:"#3d8bff",fillOpacity:1}).addTo(LM);LM.setView(c,15)},()=>toast("Location blocked. Allow it in your browser settings.")):toast("Location is not available");
-LM.on("click",e=>{if(!drawing)return;const z={c:[e.latlng.lat,e.latlng.lng],r:500};gfz.push(z);zs(z);drawing=false;$("#dg").textContent="Draw geofence";toast("Geofence added")});
+$("#loc").onclick=()=>{if(!navigator.geolocation)return toast("Location is not available");toast("Finding your location...");
+navigator.geolocation.getCurrentPosition(p=>goTo(p.coords.latitude,p.coords.longitude,"Your current location",true,p.coords.accuracy),()=>toast("Location blocked. Allow it in your browser settings."),{enableHighAccuracy:true,timeout:12000,maximumAge:0})};
+const go=async()=>{const q=$("#q").value.trim();if(q.length<2)return toast("Type a place to search");$("#res").innerHTML=`<p class="m" style="margin-top:8px">Searching...</p>`;
+try{const r=await geo(q);$("#res").innerHTML=r.length?r.map((x,i)=>`<button class="rs" data-i="${i}"><b>${esc(x.n.split(",")[0])}</b><div class="m">${esc(x.n.split(",").slice(1,4).join(","))}</div></button>`).join(""):`<p class="m" style="margin-top:8px">No places found. Try a nearby landmark or a larger area.</p>`;
+document.querySelectorAll(".rs").forEach(b=>b.onclick=()=>{const x=r[+b.dataset.i];$("#res").innerHTML="";goTo(x.lat,x.lng,x.n,false)})}catch(e){$("#res").innerHTML=`<p style="color:var(--warn);margin-top:8px">Search is not available right now. Check your connection and try again.</p>`}};
+$("#qb").onclick=go;$("#q").onkeydown=e=>{if(e.key=="Enter")go()};
+LM.on("click",e=>{if(drawing){const z={c:[e.latlng.lat,e.latlng.lng],r:500};gfz.push(z);zs(z);drawing=false;$("#dg").textContent="Draw geofence";return toast("Geofence added")}
+goTo(e.latlng.lat,e.latlng.lng,e.latlng.lat.toFixed(5)+", "+e.latlng.lng.toFixed(5),false,0,false)});
 setTimeout(()=>LM&&LM.invalidateSize(),60)}
 function mapGrid(v){const s=sens[mapSel],o=S.user.role=="officer";
 v.innerHTML=`<h2>Acoustic map</h2><div class="card" style="padding:10px"><div class="row" style="margin-bottom:8px"><button class="btn g sm" id="hb">${heat?"Heat on":"Heat off"}</button><span class="pill w">Sample data</span><button class="btn g sm" id="dg">${drawing?"Tap the map":"Draw geofence"}</button></div>
@@ -203,7 +254,7 @@ if(o)$("#du").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;shell()}}
 
 function complaints(v){
 v.innerHTML=`<h2>Report a noise problem</h2><div class="card"><label>Type</label><select id="ty"><option>Loud construction</option><option>Illegal horn</option><option>Loudspeaker or event</option><option>Industrial noise</option></select>
-<label>Location</label><input id="lc" placeholder="Area or landmark"><button class="btn g" id="gp" style="margin-bottom:10px">Use my location</button>
+<label>Location</label><input id="lc" placeholder="Area or landmark" value="${esc(S.cLoc||"")}"><button class="btn g" id="gp" style="margin-bottom:10px">Use my location</button>
 <label>What is happening?</label><textarea id="ds" rows="3"></textarea><button class="btn" id="sb">Submit complaint</button></div>
 <h2>Your tickets</h2><div id="tk">${S.tickets.map(t=>`<div class="card row"><div><b>${t.id}</b><div class="m">${esc(t.type)}</div></div><span class="pill ${t.st=="In review"?"w":""}">${t.st}</span></div>`).join("")}</div>`;
 $("#gp").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{$("#lc").value=p.coords.latitude.toFixed(4)+", "+p.coords.longitude.toFixed(4)},()=>toast("Location blocked. Type the area instead.")):toast("Location is not available");
@@ -217,14 +268,6 @@ const PK=[53.8,91.4,70.2,83.6,66.1],SN=[6,9,5,8,4],FQ=["0.8 kHz","1.4 kHz","1.1 
 const BANDS=[["Low risk","var(--ac)","Comfortable. Close to the WHO guideline level for daytime road traffic noise."],["Moderate risk","#d9c24a","Annoyance and sleep disturbance can begin, mostly at night."],["High risk","var(--warn)","Long exposure raises stress and heart-health risk."],["Severe risk","var(--bad)","Hearing damage is possible with prolonged exposure."]];
 const hb=d=>d<55?0:d<70?1:d<85?2:3;
 const rk=p=>p>50?["High","var(--bad)"]:p>=30?["Moderate","var(--warn)"]:["Low","var(--ac)"];
-const SRC={gun_shot:1,jackhammer:.9,drilling:.85,siren:.75,car_horn:.7,engine_idling:.5,dog_bark:.45,street_music:.4,air_conditioner:.35,children_playing:.25};
-const cp=x=>Math.max(0,Math.min(1,x));
-function nsi(db,min,cls,h=new Date().getHours()){const L=cp((db-40)/60),E=cp(min/480),D=h>=22||h<6?1:h>=18?.6:h<8?.5:.3,Sv=SRC[cls]??.5;return{L,E,D,S:Sv,p:Math.round(100*(.45*L+.25*E+.15*D+.15*Sv))}}
-function nsiCard(r){const x=nsi(r.level_db_est,S.expo,r.classification),k=rk(x.p),bar=(n,w,v)=>`<div class="row m"><span>${n} · ${w}%</span><span>${Math.round(v*100)}%</span></div><div style="height:5px;background:var(--bg);border-radius:4px;margin:3px 0 8px"><div style="height:5px;width:${Math.round(v*100)}%;background:${k[1]};border-radius:4px"></div></div>`;
-return `<div class="card"><div class="row"><div><b>Noise stress index</b><div class="m">Estimated stress risk from this clip</div></div><div class="center"><div class="big" style="color:${k[1]}">${x.p}%</div><div class="m">${k[0]}</div></div></div>
-<label>How long have you been exposed to this?</label><select id="xp">${[[5,"5 minutes"],[15,"15 minutes"],[60,"1 hour"],[240,"4 hours"],[480,"8 hours or more"]].map(o=>`<option value="${o[0]}" ${S.expo==o[0]?"selected":""}>${o[1]}</option>`).join("")}</select>
-${bar("L noise level",45,x.L)}${bar("E exposure duration",25,x.E)}${bar("D time of day",15,x.D)}${bar("S source severity",15,x.S)}
-<p class="m">${r.demo?"Based on a demo result. ":""}Risk estimate only. It is not a clinical or cortisol measurement.</p></div>`}
 function analytics(v){const t=AZ[S.tz],over=t[1]>t[2],Zs=AZ.filter((_,i)=>S.sel.includes(i)),avgDb=Zs.length?+(Zs.reduce((a,z)=>a+z[1],0)/Zs.length).toFixed(1):0,bd=BANDS[hb(avgDb)],pos=Math.max(0,Math.min(100,(avgDb-40)/60*100));const Z=AZ.filter((_,i)=>S.sel.includes(i)),avg=Z.length?Math.round(Z.reduce((a,z)=>a+z[3],0)/Z.length):0,ofs={"24h":0,"7d":-1,"30d":-3}[S.rng];
 const Y=d=>(120-(d+ofs-40)*2.4).toFixed(1),pts=a=>a.map((d,i)=>`${i*37.5},${Y(d)}`).join(" ");
 const A=[54,56,66,64,67,66,69,64,65],F=[58,60,63,66,68,69,70,67,64];
