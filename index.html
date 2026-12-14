@@ -346,5 +346,113 @@ function bindDev(){$("#ph").onchange=e=>{const f=e.target.files[0];if(!f)return;
 if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 splash();
 </script>
+<script>
+/* UrbanNoiseNet add-on: Noise Stress Index and analytics for all users.
+   Load it AFTER the main <script> in index.html. */
+(function () {
+  const css = document.createElement("style");
+  css.textContent = `
+  .w4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+  .w4>div{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:color-mix(in srgb,var(--bg),transparent 40%)}
+  .trk{height:6px;background:var(--bg);border-radius:4px;margin-top:4px}
+  .trk i{display:block;height:6px;border-radius:4px}
+  .hm{display:grid;grid-template-columns:28px repeat(12,1fr);gap:2px;margin-top:10px;font-size:10px;text-align:center}
+  .hm span{border-radius:4px;padding:6px 0}
+  .zc{cursor:pointer;background:none;border:0;width:100%;text-align:left;padding:0;margin-top:12px}
+  @media print{
+    html,body,#app,.scr{height:auto!important;overflow:visible!important;display:block!important}
+    nav,.top,.seg,#ec,#ep{display:none!important}
+    .card{break-inside:avoid}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }`;
+  document.head.appendChild(css);
+
+  const WEIGHTS = [["L","Noise level",45],["E","Exposure duration",25],["D","Time / environment",15],["S","Source severity",15]];
+  const HOURS = [0,3,6,9,12,15,18,21,24];
+  const ACT = [66,69,76,74,76,75.5,77.5,73.5,74];
+  const FC  = [69,69,74,73,78,79.5,81,73.5,72];
+  const risk = p => p > 50 ? ["High","var(--warn)"] : p >= 30 ? ["Moderate","#d9c24a"] : ["Low","var(--ac)"];
+  const bar = (w,c) => `<div class="trk"><i style="width:${Math.min(100,w)}%;background:${c}"></i></div>`;
+
+  function chart() {
+    const off = {"24h":0,"7d":-1,"30d":-3}[S.rng];
+    const X = i => 26 + i * 34;
+    const Y = d => +(140 - (d - 50) * 3.6).toFixed(1);
+    const line = a => a.map((d,i) => `${X(i)},${Y(d + off)}`).join(" ");
+    return `<svg viewBox="0 0 310 160" style="width:100%;margin-top:8px" role="img" aria-label="Actual noise level against AI forecast over 24 hours">
+      ${[50,60,70,80].map(d => `<line x1="26" x2="298" y1="${Y(d)}" y2="${Y(d)}" stroke="${d==70?"var(--bad)":"var(--line)"}" ${d==70?'stroke-dasharray="5 4"':""}/><text x="0" y="${Y(d)+3}" font-size="9" fill="var(--mut)">${d}</text>`).join("")}
+      <polyline points="${line(FC)}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="5 4"/>
+      <polyline points="${line(ACT)}" fill="none" stroke="var(--ac)" stroke-width="2.2"/>
+      ${ACT.map((d,i) => `<circle cx="${X(i)}" cy="${Y(d+off)}" r="3.5" fill="${d+off>=75?"var(--bad)":"var(--ac)"}"><title>${HOURS[i]}:00, ${d+off} dBA</title></circle>`).join("")}
+      ${HOURS.map((h,i) => i%2 ? "" : `<text x="${X(i)}" y="156" font-size="9" text-anchor="middle" fill="var(--mut)">${String(h).padStart(2,"0")}:00</text>`).join("")}
+    </svg>`;
+  }
+
+  analytics = function (v) {
+    const Z = AZ.filter((_,i) => S.sel.includes(i));
+    const avg = Z.length ? Math.round(Z.reduce((a,z) => a + z[3], 0) / Z.length) : 0;
+    const avgDb = Z.length ? +(Z.reduce((a,z) => a + z[1], 0) / Z.length).toFixed(1) : 0;
+    const t = AZ[S.tz], over = t[1] > t[2], bd = BANDS[hb(avgDb)];
+    const pos = Math.max(0, Math.min(100, (avgDb - 40) / 60 * 100));
+    const heat = x => x > 75 ? ["var(--bad)","rgba(255,90,110,.28)"] : x >= 65 ? ["var(--warn)","rgba(255,179,71,.22)"] : ["var(--ac)","var(--ac2)"];
+    const keep = v.scrollTop;
+
+    v.innerHTML = `
+    <div class="row"><h2 style="margin:0">Trends and forecast</h2><span class="pill w">Sample data</span></div>
+    <div class="seg" style="margin-top:10px">${[["24h","Today (24h)"],["7d","Last 7 days"],["30d","Last 30 days"]].map(r => `<button data-r2="${r[0]}" class="${S.rng==r[0]?"on":""}">${r[1]}</button>`).join("")}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${AZ.map((z,i) => `<button class="pill" data-z="${i}" aria-pressed="${S.sel.includes(i)}" style="cursor:pointer;opacity:${S.sel.includes(i)?1:.4}">${z[0]}</button>`).join("")}</div>
+
+    <div class="card">
+      <div class="row"><div><b>Noise Stress Index</b><div class="m">Stress-risk estimate from level, exposure, time of day and source</div></div>
+      <div style="text-align:right"><div class="big" style="color:${risk(avg)[1]}">${avg}%</div><div class="m">network average</div></div></div>
+      <div class="w4">${WEIGHTS.map(w => `<div><div class="row"><b style="color:var(--ac)">${w[0]}</b><span class="m">${w[2]}% weight</span></div><div class="m">${w[1]}</div></div>`).join("")}</div>
+      ${Z.map(z => `<div style="margin-bottom:10px"><div class="row"><span>${z[0]}</span><span class="m">${z[1]} dBA · <b style="color:${risk(z[3])[1]}">${z[3]}% ${risk(z[3])[0]}</b></span></div>${bar(z[3], risk(z[3])[1])}</div>`).join("") || `<p class="m">Select at least one zone.</p>`}
+      <p class="m">Risk estimate only. It is not a clinical or cortisol measurement.</p>
+    </div>
+
+    <div class="card"><b>Actual telemetry vs AI forecast</b>${chart()}
+      <div class="lg"><span><i style="background:var(--ac)"></i>Actual (dBA)</span><span><i style="background:var(--mut)"></i>Forecast (dashed)</span><span><i style="background:var(--bad)"></i>70 dB threshold, 75+ peaks</span></div></div>
+
+    <div class="card"><b>Weekly exceedance heatmap</b><div class="m">Day by 2-hour blocks, dB</div>
+      <div class="hm"><span></span>${[0,2,4,6,8,10,12,14,16,18,20,22].map(h => `<span class="m" style="font-size:10px">${h}h</span>`).join("")}
+      ${HM.map(r => `<span class="m" style="font-size:11px;text-align:left">${r[0]}</span>` + r[1].map(x => `<span style="color:${heat(x)[0]};background:${heat(x)[1]}">${x}</span>`).join("")).join("")}</div>
+      <div class="row m" style="margin-top:10px;flex-wrap:wrap"><span style="color:var(--ac)">Safe: under 65</span><span style="color:var(--warn)">Elevated: 65 to 75</span><span style="color:var(--bad)">Hazard: over 75</span></div></div>
+
+    <div class="card"><div class="row"><b>Sector decibel comparison</b><span class="m">Tap to view zone</span></div>
+      ${Z.map(z => `<button class="zc" data-v="${AZ.indexOf(z)}"><div class="row"><span>${z[0]}</span><b style="color:${z[1]>z[2]?"var(--bad)":"var(--ac)"}">${z[1]} / ${z[2]} dB</b></div>${bar(z[1]/z[2]*100, z[1]>z[2]?"var(--bad)":"var(--ac)")}</button>`).join("")}</div>
+
+    <div class="card" id="zt"><div class="row"><b>Zone telemetry</b><span class="pill ${over?"b":""}">${over?"Over limit":"Within limit"}</span></div>
+      <div class="m">${t[0]}</div><div class="big" style="text-transform:none">${t[1]} <span class="m">dBA, limit ${t[2]} dB</span></div>
+      <div class="row m"><span>Peak ${PK[S.tz]} dBA</span><span>${FQ[S.tz]}</span><span>${SN[S.tz]} sensors</span></div></div>
+
+    <div class="card"><div class="row"><b>WHO acoustic health risk</b><span class="pill">ISO 1996 reference</span></div>
+      <div style="position:relative;margin:18px 0 6px"><div style="display:flex;height:10px;border-radius:6px;overflow:hidden">${BANDS.map(b => `<i style="flex:1;background:${b[1]}"></i>`).join("")}</div><span style="position:absolute;top:-7px;left:${pos}%;width:3px;height:24px;background:var(--tx);transform:translateX(-50%)"></span></div>
+      <p style="margin-top:12px">${Z.length ? `<b style="color:${bd[1]}">${bd[0]}</b> at ${avgDb} dBA average. ${bd[2]}` : "Select at least one zone."}</p>
+      <p class="m" style="margin-top:8px">Simplified from WHO and ISO 1996 guidance. Not a medical assessment.</p></div>
+
+    <div class="row"><button class="btn g" id="ec">Export CSV</button><button class="btn" id="ep">Export PDF</button></div>`;
+
+    v.scrollTop = keep;
+    v.querySelectorAll("[data-r2]").forEach(b => b.onclick = () => { S.rng = b.dataset.r2; analytics(v); });
+    v.querySelectorAll("[data-z]").forEach(b => b.onclick = () => { const i = +b.dataset.z; S.sel = S.sel.includes(i) ? S.sel.filter(x => x != i) : [...S.sel, i].sort(); analytics(v); });
+    v.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { S.tz = +b.dataset.v; analytics(v); $("#zt").scrollIntoView({behavior:"smooth",block:"nearest"}); });
+    $("#ec").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["zone,dBA,limit,stress_pct\n" + Z.map(z => z.join(",")).join("\n")], {type:"text/csv"}));
+      a.download = "urbannoisenet-zones.csv"; a.click();
+    };
+    $("#ep").onclick = () => window.print();
+  };
+
+  /* Show the Analytics tab to citizens and officers. */
+  shell = function () {
+    const tabs = [["home",IC.home,"Home"],["map",IC.map,"Map"],["complaints",IC.chat,"Complaints"],["analytics",IC.bars,"Analytics"],["more",IC.more,"More"]];
+    app.innerHTML = `<header class="top"><span class="logo">${IC.wave}</span><b>UrbanNoiseNet</b><span class="pill w" id="srv"></span></header><div class="scr" id="v"></div><nav>${tabs.map(t => `<button class="${S.tab==t[0]?"on":""}" data-t="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join("")}</nav><div id="toast"></div>`;
+    document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.more = null; shell(); });
+    ({home,map:mapv,complaints,analytics,more})[S.tab]($("#v"));
+    refreshSrv();
+  };
+})();
+</script>
 </body>
 </html>
