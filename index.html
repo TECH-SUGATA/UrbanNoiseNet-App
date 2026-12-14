@@ -87,7 +87,7 @@ a{color:var(--ac)}.center{text-align:center}
 const API=(window.URBANNOISENET_API||"http://localhost:8000").replace(/\/$/,"");
 const CLASSES0=["children_playing","dog_bark","drilling","gun_shot"];
 const nice=s=>s.replace(/_/g," ");
-const S={user:null,tab:"home",more:null,mode:"login",role:"citizen",busy:false,res:null,step:0,
+const S={expo:60,user:null,tab:"home",more:null,mode:"login",role:"citizen",busy:false,res:null,step:0,
  events:[{c:"jackhammer",db:88,z:"Salt Lake Sector V",t:"2 min ago"},{c:"car_horn",db:92,z:"Park Street",t:"9 min ago"},{c:"siren",db:95,z:"AJC Bose Road",t:"21 min ago"}],
  tickets:[{id:"#UNC-4821",type:"Loud construction",st:"In review"}]};
 const zones=[["Salt Lake Sector V",65,"22:00–06:00"],["Park Street",70,"23:00–05:00"],["Hospital Zone, AJC Bose Rd",50,"All day"],["New Town Action Area",65,"22:00–06:00"]];
@@ -138,7 +138,7 @@ setTok(j.token);S.user=j.user;S.tab="home";S.more=null;shell()}catch(err){b.disa
 const ic=p=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC={home:ic('<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),map:ic('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),chat:ic('<path d="M4 4h16v12H9l-5 4z"/>'),bars:ic('<path d="M5 20V11M12 20V4M19 20v-6"/>'),more:ic('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),wave:ic('<path d="M3 12h2M7.5 8v8M12 4v16M16.5 8v8M21 11v2"/>')};
 function shell(){const o=S.user.role=="officer";
-const tabs=[["home",IC.home,"Home"],["map",IC.map,"Map"],["complaints",IC.chat,"Complaints"],...(o?[["analytics",IC.bars,"Analytics"]]:[]),["more",IC.more,"More"]];
+const tabs=[["home",IC.home,"Home"],["map",IC.map,"Map"],["complaints",IC.chat,"Complaints"],["analytics",IC.bars,"Analytics"],["more",IC.more,"More"]];
 app.innerHTML=`<header class="top"><span class="logo">${IC.wave}</span><b>UrbanNoiseNet</b><span class="pill w" id="srv"></span></header><div class="scr" id="v"></div><nav>${tabs.map(t=>`<button class="${S.tab==t[0]?"on":""}" data-t="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join("")}</nav><div id="toast"></div>`;
 document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;S.more=null;shell()});
 const v=$("#v");({home:home,map:mapv,complaints:complaints,analytics:analytics,more:more})[S.tab](v);refreshSrv()}
@@ -154,8 +154,8 @@ ${r?`<div class="card" style="margin-top:14px"><div class="row"><span class="m">
 ${(r.top3||[]).slice(1).map(t=>`<div class="row m"><span>Also possible: ${nice(t.label)}</span><span>${t.confidence}%</span></div>`).join("")}
 ${r.severity=="critical"?`<p style="color:var(--bad);margin-top:8px">Above 90 dB. A challan would be raised in a monitored zone.</p>`:r.severity=="warning"?`<p style="color:var(--warn);margin-top:8px">Above 75 dB. A warning would be issued in a monitored zone.</p>`:""}
 ${S.err?`<p style="color:var(--warn);margin-top:8px">${esc(S.err)}</p>`:""}<p class="m" style="margin-top:8px">Levels are estimates from your phone's microphone, not calibrated measurements.</p></div>`:""}
-<div class="card"><div class="row"><b>Recent events nearby</b><span class="pill w">Sample data</span></div>${S.events.map(evRow).join("")}</div>`;
-$("#st").onclick=listen}
+${r?nsiCard(r):""}<div class="card"><div class="row"><b>Recent events nearby</b><span class="pill w">Sample data</span></div>${S.events.map(evRow).join("")}</div>`;
+$("#st").onclick=listen;const xs=$("#xp");if(xs)xs.onchange=e=>{S.expo=+e.target.value;home(v)}}
 
 async function listen(){S.busy=true;S.phase="rec";S.err="";rh();let res;
 const gp=new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r(null),{timeout:4000,maximumAge:60000}):r(null));
@@ -217,6 +217,14 @@ const PK=[53.8,91.4,70.2,83.6,66.1],SN=[6,9,5,8,4],FQ=["0.8 kHz","1.4 kHz","1.1 
 const BANDS=[["Low risk","var(--ac)","Comfortable. Close to the WHO guideline level for daytime road traffic noise."],["Moderate risk","#d9c24a","Annoyance and sleep disturbance can begin, mostly at night."],["High risk","var(--warn)","Long exposure raises stress and heart-health risk."],["Severe risk","var(--bad)","Hearing damage is possible with prolonged exposure."]];
 const hb=d=>d<55?0:d<70?1:d<85?2:3;
 const rk=p=>p>50?["High","var(--bad)"]:p>=30?["Moderate","var(--warn)"]:["Low","var(--ac)"];
+const SRC={gun_shot:1,jackhammer:.9,drilling:.85,siren:.75,car_horn:.7,engine_idling:.5,dog_bark:.45,street_music:.4,air_conditioner:.35,children_playing:.25};
+const cp=x=>Math.max(0,Math.min(1,x));
+function nsi(db,min,cls,h=new Date().getHours()){const L=cp((db-40)/60),E=cp(min/480),D=h>=22||h<6?1:h>=18?.6:h<8?.5:.3,Sv=SRC[cls]??.5;return{L,E,D,S:Sv,p:Math.round(100*(.45*L+.25*E+.15*D+.15*Sv))}}
+function nsiCard(r){const x=nsi(r.level_db_est,S.expo,r.classification),k=rk(x.p),bar=(n,w,v)=>`<div class="row m"><span>${n} · ${w}%</span><span>${Math.round(v*100)}%</span></div><div style="height:5px;background:var(--bg);border-radius:4px;margin:3px 0 8px"><div style="height:5px;width:${Math.round(v*100)}%;background:${k[1]};border-radius:4px"></div></div>`;
+return `<div class="card"><div class="row"><div><b>Noise stress index</b><div class="m">Estimated stress risk from this clip</div></div><div class="center"><div class="big" style="color:${k[1]}">${x.p}%</div><div class="m">${k[0]}</div></div></div>
+<label>How long have you been exposed to this?</label><select id="xp">${[[5,"5 minutes"],[15,"15 minutes"],[60,"1 hour"],[240,"4 hours"],[480,"8 hours or more"]].map(o=>`<option value="${o[0]}" ${S.expo==o[0]?"selected":""}>${o[1]}</option>`).join("")}</select>
+${bar("L noise level",45,x.L)}${bar("E exposure duration",25,x.E)}${bar("D time of day",15,x.D)}${bar("S source severity",15,x.S)}
+<p class="m">${r.demo?"Based on a demo result. ":""}Risk estimate only. It is not a clinical or cortisol measurement.</p></div>`}
 function analytics(v){const t=AZ[S.tz],over=t[1]>t[2],Zs=AZ.filter((_,i)=>S.sel.includes(i)),avgDb=Zs.length?+(Zs.reduce((a,z)=>a+z[1],0)/Zs.length).toFixed(1):0,bd=BANDS[hb(avgDb)],pos=Math.max(0,Math.min(100,(avgDb-40)/60*100));const Z=AZ.filter((_,i)=>S.sel.includes(i)),avg=Z.length?Math.round(Z.reduce((a,z)=>a+z[3],0)/Z.length):0,ofs={"24h":0,"7d":-1,"30d":-3}[S.rng];
 const Y=d=>(120-(d+ofs-40)*2.4).toFixed(1),pts=a=>a.map((d,i)=>`${i*37.5},${Y(d)}`).join(" ");
 const A=[54,56,66,64,67,66,69,64,65],F=[58,60,63,66,68,69,70,67,64];
