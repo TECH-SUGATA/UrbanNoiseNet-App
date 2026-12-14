@@ -49,7 +49,7 @@ nav button{flex:1;background:none;border:0;padding:11px 2px 9px;color:var(--mut)
 nav button.on{color:var(--ac);font-weight:600}
 nav button.on::before{content:"";position:absolute;top:0;left:32%;right:32%;height:2px;border-radius:0 0 3px 3px;background:var(--ac);box-shadow:0 0 12px var(--ac)}
 nav svg{display:block;margin:0 auto 3px}
-.pill{font-size:12px;font-weight:500;padding:3px 10px;border-radius:99px;background:var(--ac2);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac),transparent 75%)}
+.pill{white-space:nowrap;flex:none;font-size:12px;font-weight:500;padding:3px 10px;border-radius:99px;background:var(--ac2);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac),transparent 75%)}
 .pill.w{background:transparent;border-color:color-mix(in srgb,var(--warn),transparent 45%);color:var(--warn)}.pill.b{background:color-mix(in srgb,var(--bad),transparent 88%);border-color:color-mix(in srgb,var(--bad),transparent 50%);color:var(--bad)}
 .stage{display:grid;place-items:center;height:290px;position:relative}
 .go{width:144px;height:144px;border-radius:50%;border:0;color:var(--on);font-weight:800;font-size:20px;letter-spacing:-.01em;cursor:pointer;position:relative;z-index:2;background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--ac),#fff 55%),var(--ac) 52%,color-mix(in srgb,var(--ac),#000 38%));box-shadow:0 0 0 8px var(--ac2),0 0 60px -6px var(--ac),0 -2px 8px rgba(255,255,255,.4) inset}
@@ -206,7 +206,7 @@ if(LM){try{LV={c:LM.getCenter(),z:LM.getZoom()};LM.remove()}catch(e){}LM=null}
 v.innerHTML=`<h2>Acoustic map</h2><div class="card" style="padding:12px">
 <div class="srch"><input id="q" type="search" placeholder="Search a place, area or address" autocomplete="off" aria-label="Search a place"><button class="loc" id="loc" aria-label="Use my current location" title="Use my current location">${IC.target}</button><button class="btn sm" id="qb">Search</button></div>
 <div id="res"></div>
-<div class="row" style="margin:10px 0 8px;gap:6px;justify-content:flex-start"><button class="btn g sm" id="hb">${heat?"Heat on":"Heat off"}</button><button class="btn g sm" id="dg">${drawing?"Tap the map":"Draw geofence"}</button></div>
+<div class="row" style="margin:10px 0 8px;gap:6px;justify-content:flex-start"><button class="btn g sm" id="hb">${heat?"Heat on":"Heat off"}</button><button class="btn g sm" id="dg">${drawing?"Tap the map":"Draw geofence"}</button><button class="btn g sm" id="fa">All sensors</button></div>
 <div id="lmap" style="height:380px;border-radius:14px;overflow:hidden;border:1px solid var(--line)"></div>
 <div class="lg">${LEV.map((l,i)=>`<span><i style="background:${LEVC[i]}"></i>${l[0]}</span>`).join("")}<span><i style="background:#3d8bff"></i>Your pin</span></div>
 <div id="np"></div><div id="mi" style="margin-top:12px"></div></div>`;
@@ -217,11 +217,13 @@ const zs=z=>L.circle(z.c,{radius:z.r,color:"#3de6d0",weight:1.5,dashArray:"5 4",
 S.readings.forEach(r=>L.circleMarker([r.lat,r.lng],{radius:9,color:"#fff",weight:2,fillColor:LEVC[lvl(r.db)],fillOpacity:.95}).bindTooltip(nice(r.c)+" - "+r.db+" dB").addTo(rl));
 const drawPin=()=>{pl.clearLayers();if(!pin)return;if(pin.acc)L.circle([pin.lat,pin.lng],{radius:pin.acc,stroke:false,fillColor:"#3d8bff",fillOpacity:.12,interactive:false}).addTo(pl);L.marker([pin.lat,pin.lng],{icon:L.divIcon({className:"",iconSize:[0,0],html:'<div class="pinr"></div>'}),interactive:false,keyboard:false}).addTo(pl)};
 const np=()=>{const e=$("#np");if(!pin){e.innerHTML="";return}
-const q=noiseAt(pin.lat,pin.lng),l=q.kind=="none"?-1:lvl(q.db);
+const q=noiseAt(pin.lat,pin.lng),l=q.kind=="none"?-1:lvl(q.db),near=sens.map((x,i)=>({x,i,km:dist(pin.lat,pin.lng,x.lat,x.lng)})).sort((a,b)=>a.km-b.km).slice(0,3);
 e.innerHTML=`<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="row"><div style="min-width:0"><b>Noise check</b><div class="m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pin.n)}</div></div><span class="pill ${l<0?"w":l>=3?"b":l>=1?"w":""}">${l<0?"No data":l==0?"Quiet here":"Noise present"}</span></div>
 ${l<0?`<p class="m" style="margin:10px 0">No sensors or readings within 2 km. The nearest sensor is ${esc(q.name)}, ${q.km.toFixed(1)} km away.</p>`:`<div class="row" style="margin:12px 0 8px;align-items:flex-end"><div class="big" style="color:${LEV[l][1]};text-transform:none">${q.db} <span class="m">dB</span></div><div class="m" style="text-align:right">${LEV[l][0]}<br>${q.kind=="measured"?"measured near here":esc(q.name)+", "+q.km.toFixed(1)+" km away"}</div></div><div class="lvbar"><i style="left:${Math.max(0,Math.min(100,(q.db-40)/60*100))}%"></i></div>${q.kind=="sensor"?`<p class="m" style="margin-top:6px">Sensor readings are sample data.</p>`:""}`}
+<div class="m" style="margin:12px 0 2px">Nearest sensors (sample data)</div>${near.map(n=>`<button class="rs ns" data-i="${n.i}"><div class="row"><b>${esc(n.x.n)}</b><span class="m">${n.km.toFixed(1)} km - ${n.x.db} dB</span></div></button>`).join("")}
 <div style="margin-top:12px">${pin.me?`<button class="btn" id="mh">Measure noise here</button>`:`<button class="btn" id="rh2">Report a noise problem here</button>`}</div>
 <div class="row" style="gap:6px;margin-top:8px;justify-content:flex-start;flex-wrap:wrap">${pin.me?`<button class="btn g sm" id="rh2">Report a problem</button>`:""}${o?`<button class="btn g sm" id="dz">Dispatch unit</button><button class="btn g sm" id="gz">Add geofence</button>`:""}<button class="btn g sm" id="cp">Clear pin</button></div></div>`;
+document.querySelectorAll(".ns").forEach(b=>b.onclick=()=>{mapSel=+b.dataset.i;const x=sens[mapSel];sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info();LM.setView([x.lat,x.lng],15)});
 if(pin.me)$("#mh").onclick=()=>{S.tab="home";shell();listen()};
 $("#rh2").onclick=()=>{S.cLoc=pin.n.split(",").slice(0,2).join(",")+" ("+pin.lat.toFixed(4)+", "+pin.lng.toFixed(4)+")";S.tab="complaints";shell()};
 $("#cp").onclick=()=>{pin=null;drawPin();np()};
@@ -230,8 +232,9 @@ const goTo=(lat,lng,n,me,acc,fly=true)=>{pin={lat,lng,n,me,acc};drawPin();np();i
 drawPin();np();
 const info=()=>{const s=sens[mapSel];$("#mi").innerHTML=`<b>${s.n}</b><div class="m">${s.p}</div><div class="row m" style="margin:8px 0"><span>Current ${s.db} dBA</span><span>Peak ${s.pk} dBA</span><span>${s.f}</span></div>${o?`<button class="btn" id="du">Dispatch unit</button>`:""}<p class="m" style="margin-top:8px">Sensor readings are sample data. Map data from OpenStreetMap contributors.</p>`;
 if(o)$("#du").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;S.tgt=s.lat.toFixed(4)+", "+s.lng.toFixed(4);shell()}};
-const mk=sens.map((x,i)=>L.marker([x.lat,x.lng],{icon:lmIcon(x,i)}).addTo(LM).on("click",()=>{mapSel=i;sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info()}));info();
+const mk=sens.map((x,i)=>L.marker([x.lat,x.lng],{icon:lmIcon(x,i)}).addTo(LM).on("click",()=>{mapSel=i;sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info()}));$("#mi").innerHTML=`<p class="m">Tap a sensor label on the map, or use All sensors, to see its details.</p>`;
 $("#hb").onclick=()=>{heat=!heat;$("#hb").textContent=heat?"Heat on":"Heat off";dh()};
+$("#fa").onclick=()=>LM.fitBounds(sens.map(x=>[x.lat,x.lng]),{padding:[30,30]});
 $("#dg").onclick=()=>{drawing=!drawing;$("#dg").textContent=drawing?"Tap the map":"Draw geofence";if(drawing)toast("Tap the map to place a zone")};
 $("#loc").onclick=()=>{if(!navigator.geolocation)return toast("Location is not available");toast("Finding your location...");
 navigator.geolocation.getCurrentPosition(p=>goTo(p.coords.latitude,p.coords.longitude,"Your current location",true,p.coords.accuracy),()=>toast("Location blocked. Allow it in your browser settings."),{enableHighAccuracy:true,timeout:12000,maximumAge:0})};
