@@ -190,6 +190,17 @@ Object.assign(S,{readings:[]});
 IC.target=ic('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>');
 const LEV=[["Quiet","var(--ac)"],["Moderate","#d9c24a"],["Loud","var(--warn)"],["Very loud","var(--bad)"]],LEVC=["#3de6d0","#d9c24a","#ffb454","#ff6b6b"];
 const lvl=d=>d<55?0:d<70?1:d<85?2:3;
+const ESTC={};
+async function estimate(lat,lng){try{const h=new Date().getHours(),night=h>=22||h<6;
+const qy=`[out:json][timeout:12];(way(around:120,${lat},${lng})[highway];way(around:250,${lat},${lng})[railway~"rail|subway|tram"];node(around:150,${lat},${lng})[amenity~"bar|pub|nightclub|marketplace|restaurant"];);out tags 80;`;
+const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(qy)});if(!r.ok)throw 0;
+const els=(await r.json()).elements||[],HW={motorway:78,trunk:78,primary:74,secondary:70,tertiary:66,residential:56,unclassified:58,living_street:52,service:52,pedestrian:48,footway:46,path:44,track:44};
+let db=0,basis="",busy=0;
+els.forEach(e=>{const t=e.tags||{};if(t.highway&&HW[t.highway]){if(HW[t.highway]>=66)busy++;if(HW[t.highway]>db){db=HW[t.highway];basis="nearby "+t.highway.replace(/_/g," ")+" road"}}
+if(t.railway&&db<72){db=72;basis="nearby railway"}if(/bar|pub|nightclub|marketplace/.test(t.amenity||"")&&db<62){db=62;basis="nearby "+t.amenity}});
+if(!els.length){db=44;basis="no roads nearby, likely quiet"}else if(busy>1)db+=2;
+if(night&&els.length)db-=8;
+return{db:Math.max(38,Math.min(85,Math.round(db))),basis:basis+(night?", night time":"")}}catch(e){return null}}
 const dist=(a,b,c,d)=>{const R=6371,t=x=>x*Math.PI/180,h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 function noiseAt(lat,lng){const m=S.readings.map(r=>({...r,km:dist(lat,lng,r.lat,r.lng)})).filter(r=>r.km<=.3).sort((a,b)=>a.km-b.km)[0];
 if(m)return{kind:"measured",db:m.db,km:m.km};
@@ -217,16 +228,26 @@ const zs=z=>L.circle(z.c,{radius:z.r,color:"#3de6d0",weight:1.5,dashArray:"5 4",
 S.readings.forEach(r=>L.circleMarker([r.lat,r.lng],{radius:9,color:"#fff",weight:2,fillColor:LEVC[lvl(r.db)],fillOpacity:.95}).bindTooltip(nice(r.c)+" - "+r.db+" dB").addTo(rl));
 const drawPin=()=>{pl.clearLayers();if(!pin)return;if(pin.acc)L.circle([pin.lat,pin.lng],{radius:pin.acc,stroke:false,fillColor:"#3d8bff",fillOpacity:.12,interactive:false}).addTo(pl);L.marker([pin.lat,pin.lng],{icon:L.divIcon({className:"",iconSize:[0,0],html:'<div class="pinr"></div>'}),interactive:false,keyboard:false}).addTo(pl)};
 const np=()=>{const e=$("#np");if(!pin){e.innerHTML="";return}
-const q=noiseAt(pin.lat,pin.lng),l=q.kind=="none"?-1:lvl(q.db),near=sens.map((x,i)=>({x,i,km:dist(pin.lat,pin.lng,x.lat,x.lng)})).sort((a,b)=>a.km-b.km).slice(0,3);
+let q=noiseAt(pin.lat,pin.lng);const ek=pin.lat.toFixed(4)+","+pin.lng.toFixed(4),ec=ESTC[ek];
+if(q.kind=="none"){if(ec&&ec.db)q={kind:"est",db:ec.db,km:0,name:ec.basis};else if(!ec){ESTC[ek]={};estimate(pin.lat,pin.lng).then(r=>{ESTC[ek]=r||{fail:1};np()})}}
+const pend=q.kind=="none"&&ec&&!ec.fail&&!ec.db||q.kind=="none"&&!ec,l=q.kind=="none"?-1:lvl(q.db),near=sens.map((x,i)=>({x,i,km:dist(pin.lat,pin.lng,x.lat,x.lng)})).sort((a,b)=>a.km-b.km).filter(n=>n.km<=25).slice(0,3);
 e.innerHTML=`<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="row"><div style="min-width:0"><b>Noise check</b><div class="m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pin.n)}</div></div><span class="pill ${l<0?"w":l>=3?"b":l>=1?"w":""}">${l<0?"No data":l==0?"Quiet here":"Noise present"}</span></div>
-${l<0?`<p class="m" style="margin:10px 0">No sensors or readings within 2 km. The nearest sensor is ${esc(q.name)}, ${q.km.toFixed(1)} km away.</p>`:`<div class="row" style="margin:12px 0 8px;align-items:flex-end"><div class="big" style="color:${LEV[l][1]};text-transform:none">${q.db} <span class="m">dB</span></div><div class="m" style="text-align:right">${LEV[l][0]}<br>${q.kind=="measured"?"measured near here":esc(q.name)+", "+q.km.toFixed(1)+" km away"}</div></div><div class="lvbar"><i style="left:${Math.max(0,Math.min(100,(q.db-40)/60*100))}%"></i></div>${q.kind=="sensor"?`<p class="m" style="margin-top:6px">Sensor readings are sample data.</p>`:""}`}
-<div class="m" style="margin:12px 0 2px">Nearest sensors (sample data)</div>${near.map(n=>`<button class="rs ns" data-i="${n.i}"><div class="row"><b>${esc(n.x.n)}</b><span class="m">${n.km.toFixed(1)} km - ${n.x.db} dB</span></div></button>`).join("")}
-<div style="margin-top:12px">${pin.me?`<button class="btn" id="mh">Measure noise here</button>`:`<button class="btn" id="rh2">Report a noise problem here</button>`}</div>
+${l<0?`<p class="m" style="margin:10px 0">${pend?"Estimating noise from nearby roads and places...":"No sensors or readings within 2 km, and an estimate could not be loaded. The nearest sensor is ${esc(q.name)}, ${q.km.toFixed(1)} km away."}</p>`:`<div class="row" style="margin:12px 0 8px;align-items:flex-end"><div class="big" style="color:${LEV[l][1]};text-transform:none">${q.kind=="est"?"~":""}${q.db} <span class="m">dB</span></div><div class="m" style="text-align:right">${LEV[l][0]}<br>${q.kind=="est"?"Estimated, not measured<br>"+esc(q.name):q.kind=="measured"?"measured near here":esc(q.name)+", "+q.km.toFixed(1)+" km away"}</div></div><div class="lvbar"><i style="left:${Math.max(0,Math.min(100,(q.db-40)/60*100))}%"></i></div>${q.kind=="sensor"?`<p class="m" style="margin-top:6px">Sensor readings are sample data.</p>`:q.kind=="est"?`<p class="m" style="margin-top:6px">Rough estimate from OpenStreetMap roads and the time of day. For the real level here, go to Home and tap Start.</p>`:""}`}
+${near.length?`<div class="m" style="margin:12px 0 2px">Nearest sensors (sample data)</div>`:`<p class="m" style="margin:12px 0 6px">No sensors have been installed in this area yet. Sample sensors currently cover Kolkata only.</p><button class="btn g sm" id="fa2">Show the sensors in Kolkata</button>`}${near.map(n=>`<button class="rs ns" data-i="${n.i}"><div class="row"><b>${esc(n.x.n)}</b><span class="m">${n.km.toFixed(1)} km - ${n.x.db} dB</span></div></button>`).join("")}
+<div style="margin-top:12px">${pin.me?`<button class="btn" id="mh">Measure noise here</button>`:`<button class="btn" id="rh2">Report a noise problem here</button><button class="btn g" id="mz" style="margin-top:8px">Measure here with my microphone</button>`}</div>
 <div class="row" style="gap:6px;margin-top:8px;justify-content:flex-start;flex-wrap:wrap">${pin.me?`<button class="btn g sm" id="rh2">Report a problem</button>`:""}${o?`<button class="btn g sm" id="dz">Dispatch unit</button><button class="btn g sm" id="gz">Add geofence</button>`:""}<button class="btn g sm" id="cp">Clear pin</button></div></div>`;
 document.querySelectorAll(".ns").forEach(b=>b.onclick=()=>{mapSel=+b.dataset.i;const x=sens[mapSel];sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info();LM.setView([x.lat,x.lng],15)});
 if(pin.me)$("#mh").onclick=()=>{S.tab="home";shell();listen()};
 $("#rh2").onclick=()=>{S.cLoc=pin.n.split(",").slice(0,2).join(",")+" ("+pin.lat.toFixed(4)+", "+pin.lng.toFixed(4)+")";S.tab="complaints";shell()};
 $("#cp").onclick=()=>{pin=null;drawPin();np()};
+if($("#mz"))$("#mz").onclick=async()=>{const b=$("#mz");b.disabled=true;b.textContent="Listening for 4 seconds...";
+try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),ac=new(window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();an.fftSize=2048;ac.createMediaStreamSource(st).connect(an);
+const buf=new Float32Array(an.fftSize);let sum=0,n=0;const iv=setInterval(()=>{an.getFloatTimeDomainData(buf);let p=0;for(const x of buf)p+=x*x;sum+=p/buf.length;n++},100);
+await new Promise(r=>setTimeout(r,4000));clearInterval(iv);st.getTracks().forEach(t=>t.stop());ac.close();
+const db=Math.max(30,Math.min(110,Math.round(100+10*Math.log10(sum/n+1e-12))));
+S.readings.push({lat:pin.lat,lng:pin.lng,db,c:"measured here",t:Date.now()});
+L.circleMarker([pin.lat,pin.lng],{radius:9,color:"#fff",weight:2,fillColor:LEVC[lvl(db)],fillOpacity:.95}).bindTooltip("Measured here - "+db+" dB").addTo(rl);
+toast("Measured "+db+" dB here");np()}catch(e){toast("Microphone is blocked. Allow it in browser settings.");b.disabled=false;b.textContent="Measure here with my microphone"}};
 if(o){$("#dz").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;S.tgt=pin.lat.toFixed(4)+", "+pin.lng.toFixed(4);shell()};$("#gz").onclick=()=>{const z={c:[pin.lat,pin.lng],r:500};gfz.push(z);zs(z);toast("Geofence added here")}}};
 const goTo=(lat,lng,n,me,acc,fly=true)=>{pin={lat,lng,n,me,acc};drawPin();np();if(fly){const z=LM.getSize();if(z.x&&z.y)LM.flyTo([lat,lng],16,{duration:1.2});else LM.setView([lat,lng],16)}};
 drawPin();np();
@@ -234,7 +255,7 @@ const info=()=>{const s=sens[mapSel];$("#mi").innerHTML=`<b>${s.n}</b><div class
 if(o)$("#du").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;S.tgt=s.lat.toFixed(4)+", "+s.lng.toFixed(4);shell()}};
 const mk=sens.map((x,i)=>L.marker([x.lat,x.lng],{icon:lmIcon(x,i)}).addTo(LM).on("click",()=>{mapSel=i;sens.forEach((y,j)=>mk[j].setIcon(lmIcon(y,j)));info()}));$("#mi").innerHTML=`<p class="m">Tap a sensor label on the map, or use All sensors, to see its details.</p>`;
 $("#hb").onclick=()=>{heat=!heat;$("#hb").textContent=heat?"Heat on":"Heat off";dh()};
-$("#fa").onclick=()=>LM.fitBounds(sens.map(x=>[x.lat,x.lng]),{padding:[30,30]});
+$("#fa").onclick=()=>LM.fitBounds(sens.map(x=>[x.lat,x.lng]),{padding:[30,30]});$("#mp")&&document.addEventListener("click",e=>{if(e.target.id=="fa2"){pin=null;drawPin();np();$("#fa").click()}});
 $("#dg").onclick=()=>{drawing=!drawing;$("#dg").textContent=drawing?"Tap the map":"Draw geofence";if(drawing)toast("Tap the map to place a zone")};
 $("#loc").onclick=()=>{if(!navigator.geolocation)return toast("Location is not available");toast("Finding your location...");
 navigator.geolocation.getCurrentPosition(p=>goTo(p.coords.latitude,p.coords.longitude,"Your current location",true,p.coords.accuracy),()=>toast("Location blocked. Allow it in your browser settings."),{enableHighAccuracy:true,timeout:12000,maximumAge:0})};
