@@ -11,6 +11,9 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>window.URBANNOISENET_FIREBASE={apiKey:"AIzaSyDNF3EFm_OoXtlfhCmH0W2VIqDo_WKmKR4",authDomain:"urbannoisenet.firebaseapp.com",projectId:"urbannoisenet",appId:"1:378022566766:web:5dfc3b0471113654627f7f"};/* paste your Firebase web app config here; leave empty to use the old email login */</script>
 <script>window.URBANNOISENET_API="https://urbannoisenet-backend.onrender.com";/* change this to your backend URL */
 window.MAP_KEY="";/* paste your MapTiler key between the quotes. If empty, a free keyless map is used. */</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
@@ -110,13 +113,23 @@ function toast(m){let t=$("#toast");t.textContent=m;t.style.display="block";setT
 const mem={};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return mem[k]||null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){mem[k]=v}},del:k=>{try{localStorage.removeItem(k)}catch(e){delete mem[k]}}};
 const tok=()=>ls.get("unn_token")||"",setTok=t=>t?ls.set("unn_token",t):ls.del("unn_token");
-async function api(path,o={}){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);let r;
-try{r=await fetch(API+path,{method:o.method||"GET",headers:{...(o.body?{"Content-Type":"application/json"}:{}),...(tok()?{Authorization:"Bearer "+tok()}:{})},body:o.body?JSON.stringify(o.body):undefined,signal:ac.signal})}
+const FBC=window.URBANNOISENET_FIREBASE||{};let fbA=null;
+function fbOn(){if(fbA)return true;if(!FBC.apiKey||!window.firebase)return false;try{firebase.initializeApp(FBC);fbA=firebase.auth();return true}catch(e){return false}}
+const fbReady=()=>fbOn()?new Promise(r=>{let u=null,d=false;u=fbA.onAuthStateChanged(x=>{if(d)return;d=true;if(u)u();r(x)})}):Promise.resolve(null);
+async function freshTok(){if(fbOn()&&fbA.currentUser){try{return await fbA.currentUser.getIdToken()}catch(e){}}return tok()}
+const FBERR={"auth/invalid-credential":"Wrong email or password.","auth/wrong-password":"Wrong email or password.","auth/user-not-found":"Wrong email or password.","auth/email-already-in-use":"That email already has an account. Log in instead.","auth/weak-password":"Use a password of 8 or more characters.","auth/invalid-email":"Enter a valid email address.","auth/too-many-requests":"Too many attempts. Try again later.","auth/popup-closed-by-user":"Sign-in was cancelled.","auth/network-request-failed":"No internet connection."};
+const fbMsg=e=>FBERR[e.code]||e.message||"Something went wrong";
+async function api(path,o={}){const T=await freshTok(),ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);let r;
+try{r=await fetch(API+path,{method:o.method||"GET",headers:{...(o.body?{"Content-Type":"application/json"}:{}),...(T?{Authorization:"Bearer "+T}:{})},body:o.body?JSON.stringify(o.body):undefined,signal:ac.signal})}
 catch(e){S.api="offline";refreshSrv();throw Object.assign(new Error("Could not reach the server. It may be waking up. Try again in a minute."),{status:0})}finally{clearTimeout(to)}
 let j={};try{j=await r.json()}catch(e){}
 if(!r.ok)throw Object.assign(new Error(typeof j.detail=="string"?j.detail:"Something went wrong ("+r.status+")"),{status:r.status});return j}
 function refreshSrv(){const e=$("#srv");if(!e)return;const m={online:["Server online",""],offline:["Server offline","w"],checking:["Waking server...","w"]}[S.api||"checking"];e.textContent=m[0];e.className="pill "+m[1]}
-function ping(){S.api="checking";const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);fetch(API+"/health",{signal:ac.signal}).then(r=>r.json()).then(j=>{S.api="online";S.classes=j.classes;S.authOn=j.auth}).catch(()=>{S.api="offline"}).finally(()=>{clearTimeout(to);refreshSrv()})}
+const ago=ts=>{const m=Math.max(0,Math.round((Date.now()/1000-ts)/60));return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"};
+async function loadLive(){try{const e=await fetch(API+"/events?limit=10").then(r=>r.ok?r.json():null);if(e){S.evLive=true;S.events=e.events.map(x=>({c:x.label,db:Math.round(x.db),z:x.zone||"Community reading",t:ago(x.ts)}))}
+const m=await fetch(API+"/map/cells?min_lat=22&max_lat=23.2&min_lng=87.9&max_lng=88.9&hours=24").then(r=>r.ok?r.json():null);
+if(m)S.readings=S.readings.filter(r=>!r.community).concat(m.cells.map(c=>({lat:c.lat,lng:c.lng,db:Math.round(c.median_db),c:c.top_label,t:Date.now(),community:true})))}catch(e){}}
+function ping(){S.api="checking";const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);fetch(API+"/health",{signal:ac.signal}).then(r=>r.json()).then(j=>{S.api="online";S.classes=j.classes;S.authOn=j.auth;loadLive()}).catch(()=>{S.api="offline"}).finally(()=>{clearTimeout(to);refreshSrv()})}
 function encWav(d,sr){const v=new DataView(new ArrayBuffer(44+d.length*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
 w(0,"RIFF");v.setUint32(4,36+d.length*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,d.length*2,true);
 for(let i=0;i<d.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);return new Blob([v],{type:"audio/wav"})}
@@ -125,26 +138,40 @@ const sr=22050,len=Math.max(1,Math.floor(Math.min(buf.duration,4)*sr)),off=new O
 return encWav((await off.startRendering()).getChannelData(0),sr)}
 const rh=()=>{const v=$("#v");if(v&&S.user&&S.tab=="home"&&!S.more)home(v)};
 
-function splash(){app.innerHTML=`<div class="scr center" style="display:grid;place-content:center"><div class="stage live" style="height:200px"><i class="ring"></i><i class="ring"></i><i class="ring"></i><div class="av" style="width:90px;height:90px;z-index:2">UN</div></div><h1>UrbanNoiseNet</h1><p class="m">Listen to the city. Classify the noise.</p></div>`;ping();setTimeout(async()=>{if(!tok())return auth();try{S.user=(await api("/auth/me")).user;S.tab="home";S.more=null;shell()}catch(e){if(e.status==401)setTok("");auth();if(e.status!=401)toast(e.message)}},1500)}
+function splash(){app.innerHTML=`<div class="scr center" style="display:grid;place-content:center"><div class="stage live" style="height:200px"><i class="ring"></i><i class="ring"></i><i class="ring"></i><div class="av" style="width:90px;height:90px;z-index:2">UN</div></div><h1>UrbanNoiseNet</h1><p class="m">Listen to the city. Classify the noise.</p></div>`;ping();setTimeout(async()=>{const fu=await fbReady();if(!fu&&!tok())return auth();try{S.user=(await api("/auth/me")).user;S.tab="home";S.more=null;shell()}catch(e){if(e.status==401){setTok("");if(fbA)fbA.signOut()}auth();if(e.status!=401)toast(e.message)}},1500)}
 
-function auth(){const su=S.mode==="signup";
-app.innerHTML=`<div class="scr"><h1>${su?"Create account":"Welcome back"}</h1><p class="m" style="margin-bottom:16px">${su?"Join to report noise and track complaints.":"Sign in to monitor and report noise."}</p>
+const GIC=`<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 010-9.4l-7.9-6.1a24 24 0 000 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>`;
+function auth(){const su=S.mode==="signup",fb=fbOn(),line='<i style="flex:1;height:1px;background:var(--line)"></i>';
+app.innerHTML=`<div class="scr"><h1>${su?"Create account":"Welcome back"}</h1><p class="m" style="margin-bottom:16px">${su?"Join to report noise and track complaints.":"Log in to your UrbanNoiseNet account."}</p>
 <div class="seg"><button class="${!su?"on":""}" data-m="login">Log in</button><button class="${su?"on":""}" data-m="signup">Sign up</button></div>
 ${su?`<div class="seg"><button class="${S.role=="citizen"?"on":""}" data-r="citizen">Citizen</button><button class="${S.role=="officer"?"on":""}" data-r="officer">Officer</button></div>`:""}
-<div id="f">${su?`<label>Full name</label><input id="nm" autocomplete="name">`:""}
-<label>Email</label><input id="em" type="email" autocomplete="username">
-<label>${su?"Password (8 or more characters)":"Password"}</label><input id="pw" type="password" autocomplete="${su?"new-password":"current-password"}">${su&&S.role=="officer"?`<label>Officer access code</label><input id="oc" type="password" autocomplete="off">`:""}</div>
+<div id="f">${su?`<label>Full name</label><input id="nm" autocomplete="name" placeholder="Your name">`:""}
+<label>Email address</label><input id="em" type="email" autocomplete="username" placeholder="you@example.com">
+<label>${su?"Password (8 or more characters)":"Password"}</label><div style="position:relative"><input id="pw" type="password" autocomplete="${su?"new-password":"current-password"}" placeholder="Your password" style="padding-right:64px"><button type="button" id="eye" aria-label="Show or hide password" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;opacity:.7;padding:8px;font-size:13px">Show</button></div>
+${su&&S.role=="officer"?`<label>Officer access code</label><input id="oc" type="password" autocomplete="off">`:""}</div>
+${!su&&fb?`<label style="display:flex;gap:10px;align-items:center;margin:4px 0 16px"><input id="rm" type="checkbox" style="width:auto;margin:0">Keep me signed in</label>`:""}
 ${S.authOn===false?`<p style="color:var(--warn);margin-bottom:10px">Accounts are not set up on the server yet. See the README.</p>`:""}
-<button class="btn" id="go">${su?"Create account":"Log in"}</button>
-<p class="m center" style="margin-top:14px">Your account is saved on the server. Passwords are stored hashed, never as plain text.</p></div><div id="toast"></div>`;
+<button class="btn" id="go" style="background:linear-gradient(90deg,#6366f1,#0ea5e9);color:#fff;margin-top:${!su&&fb?0:14}px">${su?"Create account":"Log in"}</button>
+${!su&&fb?`<p class="m center" style="margin-top:12px"><a href="#" id="fp">Forgot password?</a></p>`:""}
+${fb?`<div style="display:flex;align-items:center;gap:12px;margin:18px 0;font-size:12px;letter-spacing:.12em;opacity:.7">${line}OR CONTINUE WITH${line}</div><button class="btn g" id="gg" style="display:flex;gap:10px;align-items:center;justify-content:center">${GIC}Continue with Google</button>`:""}
+<p class="m center" style="margin-top:14px">${fb?"Sign-in is handled by Firebase. We never see your password.":"Your account is saved on the server. Passwords are stored hashed, never as plain text."}</p></div><div id="toast"></div>`;
 document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;auth()});
 document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{S.role=b.dataset.r;auth()});
+$("#eye").onclick=()=>{const p=$("#pw"),h=p.type=="password";p.type=h?"text":"password";$("#eye").textContent=h?"Hide":"Show"};
+const stash=()=>{const c=su&&S.role=="officer"?($("#oc")||{}).value:"";if(c)sessionStorage.setItem("unn_oc",c)};
+const done=async()=>{try{let j=await api("/auth/me");const oc=sessionStorage.getItem("unn_oc");if(oc){sessionStorage.removeItem("unn_oc");try{j=await api("/auth/officer",{method:"POST",body:{code:oc}})}catch(e){toast(e.message)}}S.user=j.user;S.tab="home";S.more=null;shell()}catch(e){if(fbA)fbA.signOut();auth();toast(e.message)}};
 $("#go").onclick=async()=>{const e=$("#em").value.trim().toLowerCase(),p=$("#pw").value,n=su?$("#nm").value.trim():"";
 if(!e||!p||(su&&!n))return toast("Fill in all the fields");
 if(su&&p.length<8)return toast("Use a password of 8 or more characters");
-const b=$("#go");b.disabled=true;b.textContent="Please wait. The server may take a minute to wake up.";
-try{const j=await api(su?"/auth/signup":"/auth/login",{method:"POST",body:su?{name:n,email:e,password:p,role:S.role,officer_code:S.role=="officer"?$("#oc").value:undefined}:{email:e,password:p}});
-setTok(j.token);S.user=j.user;S.tab="home";S.more=null;shell()}catch(err){b.disabled=false;b.textContent=su?"Create account":"Log in";toast(err.message)}}}
+const b=$("#go");b.disabled=true;b.textContent=fb?"Please wait…":"Please wait. The server may take a minute to wake up.";
+try{if(!fb){const j=await api(su?"/auth/signup":"/auth/login",{method:"POST",body:su?{name:n,email:e,password:p,role:S.role,officer_code:S.role=="officer"?$("#oc").value:undefined}:{email:e,password:p}});
+setTok(j.token);S.user=j.user;S.tab="home";S.more=null;return shell()}
+if(su){const c=await fbA.createUserWithEmailAndPassword(e,p);await c.user.updateProfile({displayName:n});await c.user.sendEmailVerification();await fbA.signOut();stash();S.mode="login";auth();toast("Verification email sent. Open it, then log in.")}
+else{await fbA.setPersistence($("#rm").checked?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION);const c=await fbA.signInWithEmailAndPassword(e,p);
+if(!c.user.emailVerified){await c.user.sendEmailVerification().catch(()=>{});await fbA.signOut();throw new Error("Verify your email first. We sent you a new link.")}done()}}
+catch(err){b.disabled=false;b.textContent=su?"Create account":"Log in";toast(fb?fbMsg(err):err.message)}};
+const gg=$("#gg");if(gg)gg.onclick=async()=>{stash();try{await fbA.setPersistence(firebase.auth.Auth.Persistence.LOCAL);await fbA.signInWithPopup(new firebase.auth.GoogleAuthProvider());done()}catch(err){toast(fbMsg(err))}};
+const fp=$("#fp");if(fp)fp.onclick=async ev=>{ev.preventDefault();const e=$("#em").value.trim();if(!e)return toast("Type your email above first");try{await fbA.sendPasswordResetEmail(e);toast("If that email has an account, a reset link is on its way.")}catch(err){toast(fbMsg(err))}}}
 
 const ic=p=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC={home:ic('<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),map:ic('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),chat:ic('<path d="M4 4h16v12H9l-5 4z"/>'),bars:ic('<path d="M5 20V11M12 20V4M19 20v-6"/>'),more:ic('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),wave:ic('<path d="M3 12h2M7.5 8v8M12 4v16M16.5 8v8M21 11v2"/>')};
@@ -161,19 +188,20 @@ v.innerHTML=`<p class="m">Hello, ${esc(S.user.name)} · ${S.user.role}</p><h2>Ch
 <div class="stage ${S.busy?"live":""}"><i class="ring"></i><i class="ring"></i><i class="ring"></i><button class="go" id="st" ${S.busy?"disabled":""}>${S.busy?(S.phase=="send"?"Analysing…":"Listening…"):"Start"}</button></div>
 <p class="m center" style="margin-top:-6px">${S.busy?(S.phase=="send"?"Analysing. The server can take up to a minute to wake up.":"Recording 4 seconds"):"Tap Start to record a 4-second clip"}</p>
 ${r?`<div class="card" style="margin-top:14px"><div class="row"><span class="m">Detected sound</span>${r.demo?`<span class="pill w">Demo result</span>`:`<span class="pill">Live model</span>`}</div>
-<div class="big">${nice(r.classification)}</div><div class="row m"><span>Confidence ${r.confidence}%</span><span>About ${r.level_db_est} dB</span></div>
+<div class="big">${r.uncertain&&r.uncertain_reason=="too_quiet"?"Too quiet to classify":r.uncertain?"Not sure ("+nice(r.classification)+"?)":nice(r.classification)}</div><div class="row m"><span>Confidence ${r.confidence}%</span><span>About ${r.level_db_est} dB(A)</span></div>${r.lamax_db_est!=null?`<div class="row m"><span>Loudest moment ${r.lamax_db_est}</span><span>Background ${r.l90_db_est}</span></div>`:""}
 ${(r.top3||[]).slice(1).map(t=>`<div class="row m"><span>Also possible: ${nice(t.label)}</span><span>${t.confidence}%</span></div>`).join("")}
-${r.severity=="critical"?`<p style="color:var(--bad);margin-top:8px">Above 90 dB. A challan would be raised in a monitored zone.</p>`:r.severity=="warning"?`<p style="color:var(--warn);margin-top:8px">Above 75 dB. A warning would be issued in a monitored zone.</p>`:""}
-${S.err?`<p style="color:var(--warn);margin-top:8px">${esc(S.err)}</p>`:""}<p class="m" style="margin-top:8px">Levels are estimates from your phone's microphone, not calibrated measurements.</p></div>`:""}
-<div class="card"><div class="row"><b>Recent events nearby</b><span class="pill w">Sample data</span></div>${S.events.map(evRow).join("")}</div>`;
-$("#st").onclick=listen}
+${r.demo?"":r.zone?`<p style="color:${r.severity=="critical"?"var(--bad)":r.severity=="warning"?"var(--warn)":"var(--ac)"};margin-top:8px">${esc(r.zone.name)} (${r.zone.type} zone): limit now ${r.zone.limit_db} dB(A). ${r.zone.over_by_db>0?"This reading is "+r.zone.over_by_db+" dB over.":"Within the limit."}</p>`:r.severity=="critical"?`<p style="color:var(--bad);margin-top:8px">Above 90 dB(A): very loud. Not inside a mapped zone.</p>`:r.severity=="warning"?`<p style="color:var(--warn);margin-top:8px">Above 75 dB(A): loud. Not inside a mapped zone.</p>`:""}
+${S.err?`<p style="color:var(--warn);margin-top:8px">${esc(S.err)}</p>`:""}<p class="m" style="margin-top:8px">${r.demo?"Demo values are random and not a measurement.":r.calibrated?`Calibrated on this phone, about ±${r.uncertainty_db} dB.`:`Not calibrated: about ±${r.uncertainty_db||6} dB. Measure the same sound with a sound meter and enter it below to calibrate.`}</p>${r.shared?`<p class="m">Shared anonymously with the community map.</p>`:""}${!r.demo&&r.laeq_dbfs!=null?`<div class="row" style="margin-top:8px;gap:8px"><input id="ref" type="number" step="0.1" placeholder="Meter reading, dB(A)" style="margin:0"><button class="btn g sm" id="cal">Calibrate</button></div>`:""}</div>`:""}
+<div class="card"><div class="row"><b>Recent events nearby</b>${S.evLive?`<span class="pill">Live</span>`:`<span class="pill w">Sample data</span>`}</div>${S.events.length?S.events.map(evRow).join(""):`<p class="m">No shared readings yet.</p>`}</div>
+<div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0"><input type="checkbox" id="shr" style="width:auto;margin:0" ${ls.get("unn_share")==="1"?"checked":""}>Share my readings anonymously with the community map</label><p class="m" style="margin-top:6px">Only a rounded location (about 100 m), the level and the sound type are sent. Audio is never stored.</p>${ls.get("unn_cal")?`<p class="m">This phone is calibrated (offset ${ls.get("unn_cal")} dB). <button class="btn g sm" id="clc">Reset</button></p>`:""}</div>`;
+$("#st").onclick=listen;$("#shr").onchange=e=>ls.set("unn_share",e.target.checked?"1":"0");const cb=$("#clc");if(cb)cb.onclick=()=>{ls.del("unn_cal");home(v)};const cc=$("#cal");if(cc)cc.onclick=()=>{const ref=parseFloat($("#ref").value),off=ref-S.res.laeq_dbfs;if(!(ref>=30&&ref<=130))return toast("Enter the dB(A) shown on a sound meter");if(!(off>=40&&off<=140))return toast("That reading does not match this clip. Try again.");ls.set("unn_cal",off.toFixed(1));toast("Calibrated. Next readings use this phone's offset.");home(v)}}
 
 async function listen(){S.busy=true;S.phase="rec";S.err="";rh();let res,lastPos=null;
 const gp=new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r(null),{timeout:4000,maximumAge:60000}):r(null));
 try{let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){throw new Error("Microphone is blocked. Allow microphone access in your browser settings and try again. Showing a demo result instead.")}
 const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const done=new Promise(r=>mr.onstop=r);mr.start();setTimeout(()=>mr.stop(),4000);await done;st.getTracks().forEach(t=>t.stop());
 S.phase="send";rh();
-const wav=await toWav(new Blob(ch,{type:mr.mimeType||"audio/webm"})),pos=lastPos=await gp,fd=new FormData();fd.append("file",wav,"clip.wav");if(pos){fd.append("lat",pos.lat);fd.append("lng",pos.lng)}
+const wav=await toWav(new Blob(ch,{type:mr.mimeType||"audio/webm"})),pos=lastPos=await gp,fd=new FormData();fd.append("file",wav,"clip.wav");fd.append("share",ls.get("unn_share")==="1"?"true":"false");if(ls.get("unn_cal"))fd.append("cal_offset",ls.get("unn_cal"));if(pos){fd.append("lat",pos.lat);fd.append("lng",pos.lng)}
 const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);let r;
 try{r=await fetch(API+"/classify",{method:"POST",body:fd,signal:ac.signal})}catch(e){S.api="offline";throw new Error("Could not reach the server. Showing a demo result instead.")}finally{clearTimeout(to)}
 if(!r.ok){let m="";try{m=(await r.json()).detail}catch(e){}throw new Error((m||"The server returned an error")+". Showing a demo result instead.")}
@@ -276,14 +304,18 @@ document.querySelectorAll(".mk").forEach(b=>b.onclick=e=>{e.stopPropagation();ma
 $("#mp").onclick=e=>{if(!drawing)return;const r=e.currentTarget.getBoundingClientRect();boxes.push([Math.max(0,(e.clientX-r.left)/r.width*100-6),Math.max(0,(e.clientY-r.top)/r.height*100-7),12,14]);drawing=false;toast("Geofence added");mapv(v)};
 if(o)$("#du").onclick=()=>{S.tab="more";S.more="dispatch";S.step=0;shell()}}
 
-function complaints(v){
-v.innerHTML=`<h2>Report a noise problem</h2><div class="card"><label>Type</label><select id="ty"><option>Loud construction</option><option>Illegal horn</option><option>Loudspeaker or event</option><option>Industrial noise</option></select>
+async function complaints(v){const off=S.user.role==="officer";
+v.innerHTML=`<h2>Report a noise problem</h2><div class="card"><label>Type</label><select id="ty">${["Loud music / event","Construction","Traffic / horns","Industrial","Other"].map(k=>`<option>${k}</option>`).join("")}</select>
 <label>Location</label><input id="lc" placeholder="Area or landmark" value="${esc(S.cLoc||"")}"><button class="btn g" id="gp" style="margin-bottom:10px">Use my location</button>
 <label>What is happening?</label><textarea id="ds" rows="3"></textarea><button class="btn" id="sb">Submit complaint</button></div>
-<h2>Your tickets</h2><div id="tk">${S.tickets.map(t=>`<div class="card row"><div><b>${t.id}</b><div class="m">${esc(t.type)}</div></div><span class="pill ${t.st=="In review"?"w":""}">${t.st}</span></div>`).join("")}</div>`;
-$("#gp").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{$("#lc").value=p.coords.latitude.toFixed(4)+", "+p.coords.longitude.toFixed(4)},()=>toast("Location blocked. Type the area instead.")):toast("Location is not available");
-$("#sb").onclick=()=>{if(!$("#lc").value.trim())return toast("Add a location first");
-S.tickets.unshift({id:"#UNC-"+(1000+Math.floor(Math.random()*9000)),type:$("#ty").value,st:"Received"});toast("Complaint submitted");complaints(v)}}
+<h2>${off?"All complaints":"Your tickets"}</h2><div id="tk"><p class="m">Loading…</p></div>`;
+$("#gp").onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{S.cPos={lat:p.coords.latitude,lng:p.coords.longitude};$("#lc").value=p.coords.latitude.toFixed(4)+", "+p.coords.longitude.toFixed(4)},()=>toast("Location blocked. Type the area instead.")):toast("Location is not available");
+$("#sb").onclick=async()=>{const loc=$("#lc").value.trim();if(!loc)return toast("Add a location first");const b=$("#sb");b.disabled=true;
+try{const body={kind:$("#ty").value,location:loc,description:$("#ds").value};if(S.cPos){body.lat=S.cPos.lat;body.lng=S.cPos.lng}
+const c=await api("/complaints",{method:"POST",body});toast("Complaint "+c.ref+" submitted");S.cLoc="";S.cPos=null;complaints(v)}catch(e){toast(e.message);b.disabled=false}};
+try{const j=await api(off?"/complaints":"/complaints/mine"),tk=$("#tk");if(!tk)return;
+tk.innerHTML=j.complaints.length?j.complaints.map(t=>`<div class="card"><div class="row"><div><b>${t.ref}</b><div class="m">${esc(t.kind)} · ${esc(t.location)}</div>${off&&t.by?`<div class="m">by ${esc(t.by)}</div>`:""}</div><span class="pill ${t.status==="Resolved"?"":"w"}">${t.status}</span></div>${t.description?`<p class="m" style="margin-top:6px">${esc(t.description)}</p>`:""}${t.officer_note?`<p class="m">Officer: ${esc(t.officer_note)}</p>`:""}${off?`<select class="stsel" data-id="${t.id}" style="margin-top:8px">${["Received","In review","Resolved","Rejected"].map(x=>`<option ${x===t.status?"selected":""}>${x}</option>`).join("")}</select>`:""}</div>`).join(""):`<p class="m">No complaints yet.</p>`;
+tk.querySelectorAll(".stsel").forEach(el=>el.onchange=async()=>{try{await api("/complaints/"+el.dataset.id,{method:"PATCH",body:{status:el.value}});toast("Status updated")}catch(e){toast(e.message)}})}catch(e){const tk=$("#tk");if(tk)tk.innerHTML=`<p class="m">${esc(e.message)}</p>`}}
 
 const AZ=[["North Residential",45.2,50,22],["Metro Construction",82.7,85,55],["East Commercial",62.1,65,38],["Downtown Core",74.8,70,53],["West End Waterfront",58.4,60,31]];
 const HM=[["Mon",[53,53,53,71,76,68,75,78,82,89,89,55]],["Tue",[53,50,57,69,77,77,71,72,90,83,87,58]],["Wed",[49,55,59,73,71,77,71,77,90,85,90,52]],["Thu",[60,54,56,75,73,74,77,77,82,87,82,58]],["Fri",[54,52,49,70,73,77,69,77,82,84,87,56]],["Sat",[52,54,57,78,73,76,77,75,89,88,89,55]],["Sun",[52,50,60,72,69,77,71,75,84,90,83,60]]];
@@ -292,6 +324,10 @@ const PK=[53.8,91.4,70.2,83.6,66.1],SN=[6,9,5,8,4],FQ=["0.8 kHz","1.4 kHz","1.1 
 const BANDS=[["Low risk","var(--ac)","Comfortable. Close to the WHO guideline level for daytime road traffic noise."],["Moderate risk","#d9c24a","Annoyance and sleep disturbance can begin, mostly at night."],["High risk","var(--warn)","Long exposure raises stress and heart-health risk."],["Severe risk","var(--bad)","Hearing damage is possible with prolonged exposure."]];
 const hb=d=>d<55?0:d<70?1:d<85?2:3;
 const rk=p=>p>50?["High","var(--bad)"]:p>=30?["Moderate","var(--warn)"]:["Low","var(--ac)"];
+async function liveStats(v){try{const j=await api("/analytics?days=7");if(!v.isConnected||$("#lsx"))return;
+const top=j.zones.slice(0,4).map(z=>`<div class="row m"><span>${esc(z.zone)}</span><span>${z.exceedances}/${z.readings} over limit · avg ${z.avg_db} dB</span></div>`).join("")||`<p class="m">No shared readings in the last 7 days.</p>`;
+const c=j.complaints,cs=["Received","In review","Resolved","Rejected"].map(x=>x+": "+(c[x]||0)).join(" · ");
+v.insertAdjacentHTML("afterbegin",`<div class="card" id="lsx"><div class="row"><b>Live data, last 7 days</b><span class="pill">Live</span></div><p class="m">${j.readings} readings · ${j.exceedances} over zone limits</p>${top}<p class="m" style="margin-top:6px">Complaints: ${cs}</p></div>`)}catch(e){}}
 function analytics(v){const t=AZ[S.tz],over=t[1]>t[2],Zs=AZ.filter((_,i)=>S.sel.includes(i)),avgDb=Zs.length?+(Zs.reduce((a,z)=>a+z[1],0)/Zs.length).toFixed(1):0,bd=BANDS[hb(avgDb)],pos=Math.max(0,Math.min(100,(avgDb-40)/60*100));const Z=AZ.filter((_,i)=>S.sel.includes(i)),avg=Z.length?Math.round(Z.reduce((a,z)=>a+z[3],0)/Z.length):0,ofs={"24h":0,"7d":-1,"30d":-3}[S.rng];
 const Y=d=>(120-(d+ofs-40)*2.4).toFixed(1),pts=a=>a.map((d,i)=>`${i*37.5},${Y(d)}`).join(" ");
 const A=[54,56,66,64,67,66,69,64,65],F=[58,60,63,66,68,69,70,67,64];
@@ -329,7 +365,7 @@ if(m){v.innerHTML=`<button class="btn g" id="bk" style="width:auto;margin-bottom
 const items=[...(o?[["zones","Zones","Noise limits per area"],["challans","E-challans","Issued citations"],["dispatch","Emergency dispatch","Send the nearest unit"]]:[]),["about","About","What this app does"],["developer","Developer","Who built it"]];
 v.innerHTML=`<h2>More</h2>${items.map(i=>`<div class="card row" data-p="${i[0]}" style="cursor:pointer" tabindex="0"><div><b>${i[1]}</b><div class="m">${i[2]}</div></div><span class="m">›</span></div>`).join("")}<button class="btn g" id="lo">Log out</button>`;
 document.querySelectorAll("[data-p]").forEach(c=>c.onclick=()=>{S.more=c.dataset.p;more(v)});
-$("#lo").onclick=()=>{setTok("");S.user=null;S.res=null;S.err="";auth()}}
+$("#lo").onclick=()=>{setTok("");if(fbA)fbA.signOut();S.user=null;S.res=null;S.err="";auth()}}
 
 const pages={
 zones:()=>`<h2>Monitoring zones</h2><p class="m" style="margin-bottom:10px">Sample zones. Real zones need a database.</p>${zones.map(z=>`<div class="card row"><div><b>${z[0]}</b><div class="m">Curfew ${z[2]}</div></div><span class="pill w">${z[1]} dB</span></div>`).join("")}`,
@@ -410,6 +446,7 @@ splash();
   }
 
   analytics = function (v) {
+    setTimeout(() => liveStats(v), 0);
     const Z = AZ.filter((_,i) => S.sel.includes(i));
     const avg = Z.length ? Math.round(Z.reduce((a,z) => a + z[3], 0) / Z.length) : 0;
     const avgDb = Z.length ? +(Z.reduce((a,z) => a + z[1], 0) / Z.length).toFixed(1) : 0;
